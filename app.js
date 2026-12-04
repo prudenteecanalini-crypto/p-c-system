@@ -546,7 +546,12 @@ const PAGINAS_ED = [{
   ],
 }, { id: "areas-pg", nome: "Páginas de área (8)", url: "areas/familia/", secoes: [], lista: Object.entries(PAGINAS_AREA) }];
 
-const Ed = { pagina: "inicio", secao: "inicio", orig: null, cfg: null, previaPronta: false, modo: "pc" };
+const Ed = { pagina: "inicio", secao: "inicio", orig: null, cfg: null, previaPronta: false, modo: "pc", suporte: null };
+async function siteSuportaPrevia() {
+  if (Ed.suporte != null) return Ed.suporte;
+  try { const t = await (await fetch(SITE + "sistema.js", { cache: "no-store" })).text(); Ed.suporte = t.includes("pc-previa"); } catch (e) { Ed.suporte = false; }
+  return Ed.suporte;
+}
 async function textosOriginais() {
   if (Ed.orig) return Ed.orig;
   Ed.orig = {};
@@ -565,7 +570,7 @@ addEventListener("message", (e) => { if (e.data && e.data.tipo === "pc-previa-pr
 
 async function telaSite() {
   tela().innerHTML = cab("Editar o site", "Textos, fotos e seções do site. O que você salva aqui vai para o ar na hora.", `<a class="btn" href="${SITE}" target="_blank" rel="noopener">${I.externo} Abrir o site</a>`) + `<div id="edCorpo">${carregando()}</div>`;
-  const ok = vivo(); const [cfg, orig] = await Promise.all([Dados.cfg(true), textosOriginais()]); if (!ok()) return;
+  const ok = vivo(); const [cfg, orig, sup] = await Promise.all([Dados.cfg(true), textosOriginais(), siteSuportaPrevia()]); if (!ok()) return;
   Ed.cfg = { conteudo: { ...(cfg.conteudo || {}) }, secoes: { ...(cfg.secoes || {}) }, imagens: { ...(cfg.imagens || {}) }, historico: cfg.conteudo_historico?.versoes || [] };
   const pg = PAGINAS_ED.find((p) => p.id === Ed.pagina) || PAGINAS_ED[0];
   const sec = pg.secoes.find((s) => s.id === Ed.secao) || pg.secoes[0];
@@ -577,18 +582,19 @@ async function telaSite() {
         ${PAGINAS_ED.map((p) => `<details class="secao-ed" ${p.id === pg.id ? "open" : ""} style="margin:0;padding:6px 10px"><summary data-pg="${p.id}" style="font-size:15px">${esc(p.nome)}</summary>
           ${p.secoes.length ? `<div style="display:flex;flex-direction:column;gap:2px;margin:6px 0 4px">${p.secoes.map((s) => `<div class="linha-sec" data-busca="${esc((s.nome + " " + s.textos.map((t) => (Ed.cfg.conteudo[t[0]] || orig[t[0]] || "")).join(" ")).toLowerCase())}" style="display:flex;align-items:center;gap:8px;border-radius:9px;padding:2px 4px 2px 10px;${s.id === sec?.id && p.id === pg.id ? "background:var(--ch-fundo);box-shadow:inset 0 0 0 1px var(--ch-borda)" : ""}">
               <button data-sec="${s.id}" style="flex:1;text-align:left;padding:7px 0;color:${Ed.cfg.secoes[s.id] === false ? "var(--mut2)" : "var(--ink)"}">${esc(s.nome)}${s.textos.some((t) => Ed.cfg.conteudo[t[0]]) || s.fotos.some((f) => Ed.cfg.imagens[f[0]]) ? ` <span class="mud" style="font:500 10.5px var(--san);color:var(--ch)">· editado</span>` : ""}</button>
-              ${s.fixa ? `<span class="mini" title="Seção fixa" style="padding:0 9px">—</span>` : `<button class="ico" data-olho="${s.id}" title="${Ed.cfg.secoes[s.id] === false ? "Escondida: clique para mostrar" : "Visível: clique para esconder"}">${Ed.cfg.secoes[s.id] === false ? I.olhoX : I.olho}</button>`}</div>`).join("")}</div>`
+              ${s.fixa || !sup ? `<span class="mini" title="${s.fixa ? "Seção fixa" : "Disponível depois da atualização do site"}" style="padding:0 9px">—</span>` : `<button class="ico" data-olho="${s.id}" title="${Ed.cfg.secoes[s.id] === false ? "Escondida: clique para mostrar" : "Visível: clique para esconder"}">${Ed.cfg.secoes[s.id] === false ? I.olhoX : I.olho}</button>`}</div>`).join("")}</div>`
             : `<p class="mini" style="padding:6px 0 8px">Páginas com conteúdo jurídico revisado (base legal, perguntas e regras da OAB). Ajustes de texto delas são feitos pela Spark.</p><div style="display:flex;flex-direction:column;gap:2px;margin-bottom:6px">${(p.lista || []).map(([slug, nm]) => `<a href="${SITE}areas/${slug}/" target="_blank" rel="noopener" style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:9px;color:var(--mut)" onmouseover="this.style.background='var(--card2)'" onmouseout="this.style.background=''">${esc(nm)} ${I.externo}</a>`).join("")}</div>`}
         </details>`).join("")}
       </div>
       ${sec && pg.id === "inicio" ? `<div class="card" style="margin-top:14px" id="secEd">
         <h2 class="ser" style="font-size:24px">${esc(sec.nome)}</h2><p class="mut" style="margin-top:4px">${esc(sec.desc)}</p>
-        ${sec.fixa ? "" : `<label class="chave-l"><span>Seção visível no site</span><input type="checkbox" class="chave" id="secVis" ${Ed.cfg.secoes[sec.id] === false ? "" : "checked"}></label>`}
+        ${sup ? "" : `<p class="mini" style="margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--ch-fundo);color:var(--ch)">Os textos já podem ser editados e publicados. Prévia ao vivo enquanto digita, troca de fotos e esconder seções ficam disponíveis depois da atualização do site.</p>`}
+        ${sec.fixa || !sup ? "" : `<label class="chave-l"><span>Seção visível no site</span><input type="checkbox" class="chave" id="secVis" ${Ed.cfg.secoes[sec.id] === false ? "" : "checked"}></label>`}
         ${sec.textos.length ? `<h3 style="margin-top:18px">Textos</h3>` : ""}
         ${sec.textos.map(([k, rot, dica]) => { const v = Ed.cfg.conteudo[k] || ""; return `<div class="ed-campo"><div class="topo-c"><label for="t_${k}">${esc(rot)}</label>${v ? `<span class="orig" data-restaura="${k}">Restaurar padrão</span>` : ""}</div>
           <textarea id="t_${k}" data-k="${k}" rows="${(v || orig[k] || "").length > 90 ? 4 : 2}" class="${v ? "alterado" : ""}" placeholder="${esc(orig[k] || "")}">${esc(v || orig[k] || "")}</textarea>${dica ? `<span class="mini">${esc(dica)}</span>` : ""}</div>`; }).join("")}
-        ${sec.fotos.length ? `<h3 style="margin-top:20px">Fotos desta seção</h3>` : ""}
-        ${sec.fotos.map(([k, rot, dica]) => { const atual = Ed.cfg.imagens[k] || orig["img:" + k] || SITE + "img/" + k + ".webp"; return `<div class="ed-campo"><div class="topo-c"><label>${esc(rot)}</label>${Ed.cfg.imagens[k] ? `<span class="orig" data-restfoto="${k}">Restaurar padrão</span>` : ""}</div>
+        ${sup && sec.fotos.length ? `<h3 style="margin-top:20px">Fotos desta seção</h3>` : ""}
+        ${(sup ? sec.fotos : []).map(([k, rot, dica]) => { const atual = Ed.cfg.imagens[k] || orig["img:" + k] || SITE + "img/" + k + ".webp"; return `<div class="ed-campo"><div class="topo-c"><label>${esc(rot)}</label>${Ed.cfg.imagens[k] ? `<span class="orig" data-restfoto="${k}">Restaurar padrão</span>` : ""}</div>
           <div style="display:flex;gap:12px;align-items:center"><img src="${esc(atual)}" alt="" style="width:96px;height:72px;object-fit:cover;border-radius:8px;box-shadow:inset 0 0 0 1px var(--line2);background:var(--card2)"><div style="display:flex;flex-direction:column;gap:6px"><label class="btn peq" style="cursor:pointer">${I.foto} Trocar foto<input type="file" accept="image/jpeg,image/png,image/webp" data-foto="${k}" hidden></label><span class="mini">${esc(dica || "JPG, PNG ou WEBP até 5 MB. A pessoa da foto não pode ser alterada por IA.")}</span></div></div></div>`; }).join("")}
         <div class="salvar-barra"><span class="mini" id="edEstado">Tudo salvo</span><div style="display:flex;gap:8px"><button class="btn peq" id="edVersoes">${I.historico} Versões anteriores</button><button class="btn esc" id="edSalva" disabled><span>Publicar</span><i>${I.seta}</i></button></div></div>
       </div>` : ""}
@@ -626,7 +632,7 @@ async function telaSite() {
       const versoes = [{ em: new Date().toISOString(), por: Usuario.email, conteudo: atual.conteudo || {}, secoes: atual.secoes || {}, imagens: atual.imagens || {} }, ...(Ed.cfg.historico || [])].slice(0, 20);
       await salvaConfig("conteudo_historico", { versoes });
       await salvaConfig("conteudo", Ed.cfg.conteudo); await salvaConfig("secoes", Ed.cfg.secoes); await salvaConfig("imagens", Ed.cfg.imagens);
-      Ed.cfg.historico = versoes; sujo = false; $("#edEstado").textContent = "Publicado " + new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); $("#edEstado").style.color = "var(--ok)"; toast("Publicado no site");
+      Ed.cfg.historico = versoes; sujo = false; if (!sup) setTimeout(() => $("#edRecarrega")?.click(), 400); $("#edEstado").textContent = "Publicado " + new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); $("#edEstado").style.color = "var(--ok)"; toast("Publicado no site");
     } catch (e) { b.disabled = false; $("#edEstado").textContent = "Não publicou: " + e.message; }
   };
   $("#edVersoes").onclick = () => {
